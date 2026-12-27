@@ -19,11 +19,15 @@ class Trace:
             self.xy = np.column_stack([(lon - np.median(lon)) * 111_320 * np.cos(np.radians(lat0)),
                                        (lat - lat0) * 111_320])
 
+    def at(self, t):
+        """Position(s) at the given time(s)."""
+        return np.stack([np.interp(t, self.t, self.xy[:, i]) for i in (0, 1)], axis=-1)
+
     def cut(self, start, end):
         """Times and positions from start to end, with exact end points."""
         inside = (self.t > start) & (self.t < end)
         t = np.concatenate([[start], self.t[inside], [end]])
-        return t, np.column_stack([np.interp(t, self.t, self.xy[:, i]) for i in (0, 1)])
+        return t, self.at(t)
 
 
 def delta_curve(trace, lap, reference):

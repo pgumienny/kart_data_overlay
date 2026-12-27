@@ -33,6 +33,7 @@ data-displayer batch path/to/race-day                 # every video that has tel
 data-displayer preview GX010041.MP4 --at 5:00         # one frame, to check look and sync
 data-displayer render GX010041.MP4                    # one video
 data-displayer render GX010041.MP4 --start 5:00 --duration 20 -o clip.mp4
+data-displayer best-lap path/to/race-day              # the fastest laps as separate clips
 ```
 
 `GX010041.MP4` becomes `GX010041_overlay.mp4`. Sources are never changed, and existing
@@ -94,11 +95,26 @@ times to the millisecond. A few cases are handled specially:
 
 - The logger's last "beacon" is just the end of the session, not a finished lap.
 - "Laps" under 15 s or under half a normal lap (the line triggering twice) don't count.
+- Laps over a clearly shorter route (a connecting road) can't be the best lap, although the logger
+  times them as normal laps.
 - If the logger saw the line but timed no laps, which happens when the track is driven in the
   other direction, passes of the same spot are counted from GPS. Those times are shown with two
   decimals and were within 0.03 s of the logger's in a comparison.
 - kart_video_sync's re-timed CSVs only keep a lap number per row. The exact times are looked up in
   the original logger file; without it they are shown with one decimal.
+
+## Fastest lap clips
+
+`best-lap` renders the fastest lap of each logger session as `<video>_best_lap.mp4` (`_1`, `_2`, ...
+if the video has several sessions). The clip runs from the middle of the last corner before the lap
+to the beginning of the first corner after it, so the whole lap time is seen running and then shown.
+
+- A corner turns the kart at least 25 degrees while tighter than 25 m radius; faster bends are
+  ignored. The place is agreed on over all laps of the session. `--lead-in` and `--lead-out`
+  (seconds) override it.
+- Only laps that are completely on the video count. If the session's best lap isn't, the fastest
+  filmed one is used and this is mentioned.
+- `--dry-run` shows the laps and cut points without rendering.
 
 ## Good to know
 

@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 
 from . import __doc__ as ABOUT
+from .bestlap import best_clips
+from .laptimer import clock_text, lap_text
 from .sync import SyncError, list_videos, telemetry_for
 from .telemetry import Telemetry, TelemetryError, load_csv
 from .video import (POSITIONS, UNITS, Encoding, Style, VideoError, estimate_size, preview,
@@ -111,6 +113,19 @@ def build_parser():
     p.add_argument("--dry-run", action="store_true",
                    help="show what would be done; writes nothing")
     p.set_defaults(func=cmd_batch)
+    p = sub.add_parser("best-lap", parents=[out, look],
+                       help="render the fastest lap of each session as a separate clip",
+                       description="Render the fastest lap of each logger session as a clip, from "
+                       "the middle of the last corner before the lap to the beginning of the first "
+                       "corner after it.")
+    p.add_argument("path", type=Path, help="a video, or a folder with videos")
+    p.add_argument("--output-dir", type=Path, help="default: next to the videos")
+    p.add_argument("--lead-in", type=positive, metavar="SECONDS",
+                   help="start this long before the lap instead of at the corner")
+    p.add_argument("--lead-out", type=positive, metavar="SECONDS",
+                   help="end this long after the lap instead of at the corner")
+    p.add_argument("--dry-run", action="store_true", help="only show the laps and cut points")
+    p.set_defaults(func=cmd_best_lap)
     return ap
 
 
@@ -153,6 +168,52 @@ def cmd_preview(a):
     out = a.output or a.video.with_name(f"{a.video.stem}_preview.jpg")
     print(f"wrote {preview(a.video, out, _telemetry(a, a.video), a.at, _style(a), a.height)}")
     return 0
+
+
+def cmd_best_lap(a):
+    if a.path.is_dir():
+        videos = list_videos(a.path)
+    elif a.path.is_file():
+        videos = [a.path]
+    else:
+        raise VideoError(f"{a.path}: no such file or folder")
+    if a.output_dir and not a.dry_run:
+        a.output_dir.mkdir(parents=True, exist_ok=True)
+    failed = done = 0
+    for v in videos:
+        print(v.name)
+        try:
+            duration = probe(v).duration
+            tel = _telemetry(a, v, save=not a.dry_run)
+            clips = best_clips(tel, duration, a.lead_in, a.lead_out)
+            if not clips:
+                raise TelemetryError("no complete timed lap on the video")
+        except ERRORS as e:
+            print(f"  skipped: {e}")
+            continue
+        for i, c in enumerate(clips, 1):
+            name = f"{v.stem}_best_lap{f'_{i}' if len(clips) > 1 else ''}.mp4"
+            out = (a.output_dir or v.parent) / name
+            print(f"  lap {c.lap}, {lap_text(c.time, c.decimals)}: {clock_text(c.start)} to "
+                  f"{clock_text(c.end)} ({c.lap_start - c.start:.1f} s before, "
+                  f"{c.end - c.lap_end:.1f} s after the lap) -> {name}", flush=True)
+            if c.faster_off_video:
+                print(f"  note: the session's best, {lap_text(c.faster_off_video, c.decimals)}, "
+                      "is not completely on the video")
+            if a.dry_run:
+                continue
+            if out.exists() and not a.overwrite:
+                print("  skipped: already rendered")
+                continue
+            try:
+                render(v, out, tel, _style(a), _encoding(a), c.start, c.end - c.start, a.overwrite)
+                done += 1
+            except ERRORS as e:
+                failed += 1
+                print(f"  FAILED: {e}")
+    if not a.dry_run:
+        print(f"{done} clip(s) rendered" + (f", {failed} failed" if failed else ""))
+    return 1 if failed else 0
 
 
 def cmd_batch(a):

@@ -15,7 +15,8 @@ from pathlib import Path
 import numpy as np
 
 from .delta import Trace
-from .laps import Laps, add_missed_laps, from_beacons, from_lap_column, read_beacons
+from .laps import Laps, add_missed_laps, from_beacons, from_lap_column, read_beacons, \
+    shortcut_laps
 
 MAX_GAP_S = 1.0          # do not interpolate across holes longer than this
 CONFLICT_RPM = 300.0     # median RPM difference at which two files disagree
@@ -194,7 +195,8 @@ class Telemetry:
             laps = add_missed_laps(s.laps, *gps)
             seen = laps.crossings[laps.crossings <= s.t[-1] + 0.1]    # not after the video
             if len(seen):
-                out.append(replace(laps, crossings=seen, trace=Trace(*gps)))
+                laps = replace(laps, crossings=seen, trace=Trace(*gps))
+                out.append(replace(laps, shortcuts=shortcut_laps(laps, laps.trace)))
         return out
 
     def scale_limits(self, to_unit=1.0):

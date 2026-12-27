@@ -20,6 +20,8 @@ class Laps:
     first: int = 1                  # number of the lap running at `start`
     decimals: int = 3               # how precisely the crossings are known
     trace: Any = None               # delta.Trace of the session, for the live delta
+    shortcuts: frozenset = frozenset()   # laps (by crossing index) over a shorter route
+    _shortest: float = field(init=False, repr=False)
     _last: list = field(init=False, repr=False)
     _best: list = field(init=False, repr=False)
     _best_lap: list = field(init=False, repr=False)
@@ -28,14 +30,14 @@ class Laps:
         self.crossings = np.asarray(self.crossings, float)
         d = np.diff(self.crossings)
         real = d[d >= MIN_LAP_S]
-        shortest = max(MIN_LAP_S, np.median(real) / 2) if len(real) else np.inf
+        shortest = self._shortest = max(MIN_LAP_S, np.median(real) / 2) if len(real) else np.inf
         # last and best lap as they stand after each crossing
         n = min(1, len(self.crossings)) + 1
         self._last, self._best, self._best_lap = [None] * n, [None] * n, [None] * n
         for i, lap in enumerate(d):
             ok = lap >= shortest
             best, best_lap = self._best[-1], self._best_lap[-1]
-            if ok and (best is None or lap < best):
+            if ok and i not in self.shortcuts and (best is None or lap < best):
                 best, best_lap = float(lap), (self.crossings[i], self.crossings[i + 1])
             self._last.append(float(lap) if ok else self._last[-1])
             self._best.append(best)
@@ -44,6 +46,12 @@ class Laps:
     @property
     def best(self):
         return self._best[-1]
+
+    def timed_laps(self):
+        """[(lap number, start, end)] of all laps that can be the best lap."""
+        c = self.crossings
+        return [(self.first + i + 1, float(c[i]), float(c[i + 1])) for i in range(len(c) - 1)
+                if c[i + 1] - c[i] >= self._shortest and i not in self.shortcuts]
 
     def current(self, t):
         """(start, end) of the timed lap running at t, or None."""
@@ -83,6 +91,20 @@ def from_lap_column(t, lap, start):
     is only known to the next sample."""
     i = np.nonzero(np.diff(lap) > 0)[0] + 1
     return Laps(start, float(t[-1]), t[i], int(lap[0]), decimals=1)
+
+
+def shortcut_laps(laps, trace):
+    """Laps clearly shorter in metres than usual: the kart took another road, so their
+    times don't compare. The logger counts them as normal laps."""
+    c = laps.crossings
+    length = {i: float(np.hypot(*np.diff(trace.cut(c[i], c[i + 1])[1], axis=0).T).sum())
+              for i in range(len(c) - 1)
+              if len(trace.t) and c[i] >= trace.t[0] - 0.5 and c[i + 1] <= trace.t[-1] + 0.5
+              and c[i + 1] - c[i] >= laps._shortest}
+    if len(length) < 3:
+        return frozenset()
+    usual = np.median(list(length.values()))
+    return frozenset(i for i, m in length.items() if m < 0.93 * usual)
 
 
 def read_beacons(path):
