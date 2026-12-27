@@ -120,6 +120,18 @@ class RenderTest(TempDir):
                 video.probe(v)
         ran.assert_not_called()
 
+    def test_dropped_frames_are_reported(self):
+        v = self.make_video("A.mp4", 2)
+        c = write_aim(self.dir / "log.csv")
+        base = ("render", v, "--csv", c, "--offset", 0, "--overwrite")
+        self.assertNotIn("dropped", run(*base)[1])
+        real = video._filter
+        with mock.patch.object(video, "_filter", lambda *a: real(*a).replace(
+                "[0:v]", "[0:v]select='not(between(n,30,34))'[d];[d]", 1)):
+            code, out = run(*base)
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, "dropped [45] frames")
+
     def test_terminate_leaves_nothing_behind(self):
         v = self.make_video("A.mp4", 60)
         c = write_aim(self.dir / "log.csv")

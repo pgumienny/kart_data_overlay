@@ -41,6 +41,7 @@ class VideoInfo:
     pix_fmt: str
     full_range: bool
     matrix: str
+    frames: int = 0             # 0 = not stated in the file
 
 
 @dataclass
@@ -97,7 +98,8 @@ def probe(path):
     matrix = "bt2020" if space.startswith("bt2020") else \
         "bt601" if space in ("smpte170m", "bt470bg") or (not space and h < 720) else "bt709"
     return VideoInfo(w, h, fps, duration, int(v.get("bit_rate") or fmt.get("bit_rate") or 0),
-                     pix, v.get("color_range") == "pc" or pix.startswith("yuvj"), matrix)
+                     pix, v.get("color_range") == "pc" or pix.startswith("yuvj"), matrix,
+                     int(v.get("nb_frames") or 0))
 
 
 @lru_cache(maxsize=None)
@@ -291,11 +293,16 @@ def render(video, output, telemetry, style=Style(), enc=Encoding(), start=0.0,
             message = errors.read().decode(errors="replace").strip()
             if code:
                 raise VideoError(f"ffmpeg failed: {message[-1500:] or f'exit code {code}'}")
-            got = probe(part).duration
-            if abs(got - length) > 1.0:
-                raise VideoError(f"output is {got:.1f} s long, expected {length:.1f} s. {message}")
+            got = probe(part)
+            if abs(got.duration - length) > 1.0:
+                raise VideoError(f"output is {got.duration:.1f} s long, expected {length:.1f} s. "
+                                 f"{message}")
             part.replace(output)
             meter.finish()
+            missing = round(length * info.fps) - got.frames
+            if got.frames and missing > 2:
+                print(f"  WARNING: the encoder dropped {missing} frames, so the video skips "
+                      "briefly somewhere. Rendering it again usually fixes that.")
         finally:
             if proc.poll() is None:
                 proc.kill()
