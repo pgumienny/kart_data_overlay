@@ -14,7 +14,7 @@ license-files = ["LICENSE"]
 dependencies = ["numpy", "pillow", "scipy", "matplotlib"]
 
 [project.urls]
-Repository = "https://github.com/pgumienny/data_displayer"
+Repository = "https://github.com/pgumienny/kart_data_overlay"
 
 [project.scripts]
 data-displayer = "data_displayer.cli:main"

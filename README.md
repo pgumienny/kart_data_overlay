@@ -12,8 +12,8 @@ kart_video_sync.
 
 ```bash
 git clone https://github.com/pgumienny/kart_video_sync.git
-git clone https://github.com/pgumienny/data_displayer.git
-cd data_displayer
+git clone https://github.com/pgumienny/kart_data_overlay.git
+cd kart_data_overlay
 python3 -m venv .venv
 .venv/bin/pip install -e .
 .venv/bin/data-displayer --help
