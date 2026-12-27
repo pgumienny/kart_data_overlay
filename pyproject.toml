@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "data-displayer"
+version = "0.1.0"
+description = "Overlay speed, g-force, RPM, a track map and lap times from kart telemetry on onboard video"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+# scipy and matplotlib are needed by kart_video_sync, which does the synchronisation
+dependencies = ["numpy", "pillow", "scipy", "matplotlib"]
+
+[project.urls]
+Repository = "https://github.com/pgumienny/data_displayer"
+
+[project.scripts]
+data-displayer = "data_displayer.cli:main"
+
+[tool.setuptools]
+packages = ["data_displayer"]
